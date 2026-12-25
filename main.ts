@@ -99,7 +99,7 @@ let pendingBuys = false;
 
 const MAX_SLIPPAGE_BPS = 120;
 const POSITION_CAP = 0.245;
-const MIN_TRADE_EQUITY_FRACTION = 0.01;
+const MIN_TRADE_EQUITY_FRACTION = 0.02;
 
 function safeInt(value: unknown, fallback: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
@@ -364,8 +364,9 @@ function onBatch(msg: BatchMessage): { type: "reply"; seq: number; orders: Order
     const costN = numberOfUnits(p.cost);
     const stopLoss = p.cost > 0n && valueN < 0.955 * costN;
     const trailing = h.peakValue > costN && valueN < 0.94 * h.peakValue;
-    const rankingExit = !signal.eligible || !topSix.has(symbol) ||
-      (lowestTier && !targetSet.has(symbol));
+    // Check rank exits every third batch to reduce churn and fee drag (86 trades, 171.36 USDC fees).
+    const rankingExit = seq % 3 === 0 && (!signal.eligible || !topSix.has(symbol) ||
+      (lowestTier && !targetSet.has(symbol)));
     if (!(stopLoss || trailing || rankingExit) || seq - h.lastExitSeq < 3) continue;
     if (orders.length >= maxOrdersPerBar) break;
 
