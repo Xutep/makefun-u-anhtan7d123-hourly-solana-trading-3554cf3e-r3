@@ -406,7 +406,8 @@ function onBatch(msg: BatchMessage): { type: "reply"; seq: number; orders: Order
       if (!p || !info || p.qty <= 0n || sold.has(signal.symbol) || p.value <= 0n) continue;
 
       const excess = p.value - targetValue;
-      const trimThreshold = BigInt(Math.floor(equityN * 0.05));
+      // Harvest an overweight holding once it exceeds target by 4% of equity.
+      const trimThreshold = BigInt(Math.floor(equityN * 0.04));
       if (excess <= trimThreshold) continue;
 
       const trimQty = (p.qty * excess) / p.value;
@@ -454,7 +455,8 @@ function onBatch(msg: BatchMessage): { type: "reply"; seq: number; orders: Order
     const cashRoom = remainingCash > 0n ? (remainingCash * 995n) / 1000n : 0n;
     if (notional > cashRoom) notional = cashRoom;
     if (notional > weightRoom) notional = weightRoom;
-    const depthCap = (signal.cDepth * 2n) / 100n;
+    // Deeper observed pools permit a modestly larger 3% slice while retaining an impact cap.
+    const depthCap = (signal.cDepth * 3n) / 100n;
     if (notional > depthCap) notional = depthCap;
 
     if (notional < minNotional) return;
