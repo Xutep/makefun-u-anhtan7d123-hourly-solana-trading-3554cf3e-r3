@@ -97,7 +97,7 @@ let ordersSent = 0;
 let nextRebalanceSeq: number | undefined;
 let pendingBuys = false;
 
-const MAX_SLIPPAGE_BPS = 120;
+const MAX_SLIPPAGE_BPS = 140; // Allow a little more room for hourly gaps on rotation orders.
 const POSITION_CAP = 0.245;
 const MIN_TRADE_EQUITY_FRACTION = 0.02;
 
