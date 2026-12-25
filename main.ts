@@ -296,6 +296,26 @@ function onHello(msg: HelloMessage): void {
   pendingBuys = false;
 }
 
+// Breadth tiers: risk-off 25%, neutral 55%, risk-on 90%, or 50% when unmeasurable.
+function exposureForBreadth(measurableCount: number, breadth: number): number {
+  if (measurableCount < 3) return 0.50;
+  if (breadth < 0.35) return 0.25;
+  if (breadth < 0.55) return 0.55;
+  return 0.90;
+}
+
+// Protective loss and trailing stops apply every batch; ranking exits follow their caller's cadence.
+function shouldExitPosition(args: {
+  valueN: number;
+  costN: number;
+  peakValue: number;
+  rankingExit: boolean;
+}): boolean {
+  return (args.costN > 0 && args.valueN < 0.955 * args.costN) ||
+    (args.peakValue > args.costN && args.valueN < 0.94 * args.peakValue) ||
+    args.rankingExit;
+}
+
 function onBatch(msg: BatchMessage): { type: "reply"; seq: number; orders: Order[] } {
   const seq = safeInt(msg.seq, 0);
   const bars = Array.isArray(msg.bars) ? msg.bars : [];
@@ -336,10 +356,7 @@ function onBatch(msg: BatchMessage): { type: "reply"; seq: number; orders: Order
   const breadth = measurable.length
     ? measurable.filter((s) => s.aboveSma).length / measurable.length
     : 0;
-  let exposure = measurable.length < 3 ? 0.50
-    : breadth < 0.35 ? 0.25
-    : breadth < 0.55 ? 0.55
-    : 0.90;
+  let exposure = exposureForBreadth(measurable.length, breadth);
   exposure = Math.min(exposure, (maxWeightBps / 10000) * Math.min(4, maxOpenPositions));
 
   const targetList = ranked.slice(0, Math.min(4, maxOpenPositions));
@@ -362,12 +379,10 @@ function onBatch(msg: BatchMessage): { type: "reply"; seq: number; orders: Order
 
     const valueN = numberOfUnits(p.value);
     const costN = numberOfUnits(p.cost);
-    const stopLoss = p.cost > 0n && valueN < 0.955 * costN;
-    const trailing = h.peakValue > costN && valueN < 0.94 * h.peakValue;
     // Check rank exits every third batch to reduce churn and fee drag (86 trades, 171.36 USDC fees).
     const rankingExit = seq % 3 === 0 && (!signal.eligible || !topSix.has(symbol) ||
       (lowestTier && !targetSet.has(symbol)));
-    if (!(stopLoss || trailing || rankingExit) || seq - h.lastExitSeq < 3) continue;
+    if (!shouldExitPosition({ valueN, costN, peakValue: h.peakValue, rankingExit }) || seq - h.lastExitSeq < 3) continue;
     if (orders.length >= maxOrdersPerBar) break;
 
     orders.push(sellOrder(seq, symbol, p.qty));
