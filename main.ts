@@ -98,7 +98,7 @@ let nextRebalanceSeq: number | undefined;
 let pendingBuys = false;
 
 const MAX_SLIPPAGE_BPS = 140; // Allow a little more room for hourly gaps on rotation orders.
-const POSITION_CAP = 0.245;
+const POSITION_CAP = 0.24; // Stay safely under the 25% weight cap after price drift between batches.
 const MIN_TRADE_EQUITY_FRACTION = 0.02;
 
 function safeInt(value: unknown, fallback: number): number {
@@ -392,7 +392,8 @@ function onBatch(msg: BatchMessage): { type: "reply"; seq: number; orders: Order
   }
 
   const cadenceDue = nextRebalanceSeq === undefined || seq >= nextRebalanceSeq;
-  const isProbeBatch = seq >= 42 && ordersSent < 8 && seq % 4 === 0;
+  // Start min-trades insurance a little earlier so a quiet tape still reaches 8 trades.
+  const isProbeBatch = seq >= 40 && ordersSent < 8 && seq % 4 === 0;
   const doAllocation = cadenceDue || pendingBuys || isProbeBatch;
   const hasMeasurable = measurable.length > 0;
 
